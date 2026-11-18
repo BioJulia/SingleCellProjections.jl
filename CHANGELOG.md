@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 * `pseudobulk` and `population_matrix` join IDs correctly with a `String` `delim` (e.g. `" x "`), instead of inserting one character of it at a time. Annotations built by joining values (e.g. cell IDs) are recomputed once.
+* Matrix products of a data matrix loaded from several files (stored with one block per sample) and a sparse matrix no longer error. This affected e.g. `pseudobulk` on raw counts.
 
 ## [0.5.5] - 2026-11-30
 

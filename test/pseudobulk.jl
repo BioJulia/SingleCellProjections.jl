@@ -6,6 +6,7 @@ using .SCPCore: unblockify
 using ReproducibleJobs: fetch!, forward!, ProcessingException
 using DataFrames
 using Statistics
+using StableRNGs
 
 
 # The cells with the same values as `row` in the covariates `covs`.
@@ -68,6 +69,21 @@ function run_pseudobulk_tests()
 				pb = fetch!(SCP.pseudobulk(data, covs...; new_var_covariates=new_var_covs, lambda))
 				@test pb.matrix ≈ pseudobulk_ground_truth(X, var, obs, pb, covs, new_var_covs; lambda)
 			end
+		end
+
+		# One column block per sample
+		two_samples = SCP.load_counts([h5_path, h5_subset_path]; sample_names=["a","b"])
+		two_obs = fetch!(SCP.get_obs(two_samples))
+		two_samples = SCP.add_obs_column(two_samples, "group", rand(StableRNG(905), ("A","B","C"), nrow(two_obs)))
+		@testset "pseudobulk two samples $name" for (name,data) in (("counts",two_samples),
+		                                                             ("normalized",SCP.normalize_matrix(two_samples)))
+			d = fetch!(data)
+			X = convert(Matrix{Float64}, unblockify(materialize(d)))
+			covs = ("sample_name", "group")
+			pb = fetch!(SCP.pseudobulk(data, covs...; lambda=2.5))
+			@test pb.matrix ≈ pseudobulk_ground_truth(X, d.obs, pb.obs, covs; lambda=2.5)
+			pb = fetch!(SCP.pseudobulk(data, "sample_name"; new_var_covariates="group", lambda=2.5))
+			@test pb.matrix ≈ pseudobulk_ground_truth(X, d.var, d.obs, pb, ("sample_name",), ("group",); lambda=2.5)
 		end
 
 		@testset "pseudobulk example" begin
