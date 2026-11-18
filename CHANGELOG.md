@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 * `pseudobulk` gives the overall mean (per `new_var_covariates` combination) for empty groups, instead of 0. The result is always a dense matrix. Cached pseudobulk results are recomputed once.
 
+### Fixed
+
+* `pseudobulk` and `population_matrix` join IDs correctly with a `String` `delim` (e.g. `" x "`), instead of inserting one character of it at a time. Annotations built by joining values (e.g. cell IDs) are recomputed once.
+
 ## [0.5.5] - 2026-11-30
 
 ### Added

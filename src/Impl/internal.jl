@@ -9,11 +9,11 @@ ifelse_pr_job(cond, x, y) = create_job(Projectable(ifelse_pr), cond, x, y)
 function combine_vectors_impl(args...; delim=nothing)
 	if delim !== nothing
 		n = length(args)
-		args = Iterators.take(Iterators.flatten(zip(args, Iterators.cycle(delim))), 2n-1) # insert delim between
+		args = Iterators.take(Iterators.flatten(zip(args, Iterators.repeated(delim))), 2n-1) # insert delim between
 	end
 	string.(args...)
 end
-combine_vectors_job(args...; kwargs...) = create_job(combine_vectors_impl, args...; kwargs..., __version=v"1.0.0")
+combine_vectors_job(args...; kwargs...) = create_job(combine_vectors_impl, args...; kwargs..., __version=v"1.0.1")
 
 
 
