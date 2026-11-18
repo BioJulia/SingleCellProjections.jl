@@ -1,18 +1,26 @@
-function materialize_pseudobulk(X::SCPCore.MatrixExpression, sp)
-	convert(Matrix{Float64}, X*sp)
-end
-materialize_pseudobulk(X, sp) = X*sp
-
-function pseudobulk_mat(matrix, ind::AbstractVector{<:Integer}, n_combinations::Integer)
+# Sums over the observations in each combination, as a dense matrix.
+# A single product with `matrix`, which can be a MatrixExpression.
+function pseudobulk_sums(matrix, ind::AbstractVector{<:Integer}, n_combinations::Integer)
+	matrix isa ROArray && (matrix = parent(matrix))
 	N = size(matrix,2)
 	@assert length(ind) == N
 	@assert all(in(1:n_combinations), ind)
-	I = 1:N
+	convert(Matrix{Float64}, matrix*sparse(1:N, ind, 1.0, N, n_combinations))
+end
 
-	category_weights = 1.0 ./ max.(StatsBase.counts(ind, n_combinations), 1) # avoid div by zero (but we will not even use those values below)
-	weights = category_weights[ind]
-	sp = sparse(I, ind, weights, N, n_combinations)
-	materialize_pseudobulk(matrix, sp)
+# `(s + lambda*m)/(n + lambda)` for the sum `s` over the `n` observations in each combination, where
+# `m` is the mean over the observations of the same new var combination. Empty combinations get `m`.
+# The columns of `sums` are ordered with the new var combinations varying fastest.
+function pseudobulk_regularize(sums::AbstractMatrix, ind::AbstractVector{<:Integer},
+                               n_new_var_combinations::Integer, n_obs_combinations::Integer;
+                               lambda::Float64)
+	sums isa ROArray && (sums = parent(sums))
+	P = size(sums,1)
+	S = reshape(sums, P, n_new_var_combinations, n_obs_combinations)
+	n = reshape(StatsBase.counts(ind, size(sums,2)), 1, n_new_var_combinations, n_obs_combinations)
+	m = sum(S; dims=3) ./ max.(sum(n; dims=3), 1) # 0 for new var combinations without observations
+	Y = @. ifelse(n == 0, m, (S + lambda*m) / (n + lambda))
+	reshape(Y, :, n_obs_combinations)
 end
 
 
@@ -91,6 +99,7 @@ end
 function pseudobulk_dm(::Mat, data, obs_cov_categories, obs_cov_ind, ::Any;
                        new_var_cov_categories = nothing,
                        new_var_cov_ind = nothing,
+                       lambda,
                        kwargs...)
 	cov_categories = _pseudobulk_combine(obs_cov_categories, new_var_cov_categories)
 	cov_ind = _pseudobulk_combine(obs_cov_ind, new_var_cov_ind)
@@ -100,15 +109,15 @@ function pseudobulk_dm(::Mat, data, obs_cov_categories, obs_cov_ind, ::Any;
 	linear_ind_job = pseudobulk_linear_indices_job(cov_ind, n_categories)
 
 	n_combinations = prefetched(prod_job(n_categories))
-	mat = create_job(pseudobulk_mat, SCP.get_matrix(data), linear_ind_job, n_combinations; __version=v"1.0.0")
+	n_obs_combinations = prefetched(prod_job(length_job.(obs_cov_categories)))
+	n_new_var_combinations = new_var_cov_categories === nothing ? 1 :
+	                         prefetched(prod_job(length_job.(new_var_cov_categories)))
 
-	# reshape if needed
-	if new_var_cov_categories !== nothing
-		n_obs_combinations = prefetched(prod_job(length_job.(obs_cov_categories)))
-		mat = reshape_job(mat, :, n_obs_combinations)
-	end
-
-	cached(mat) # cache this? Or before reshape? (Probably better to cache before reshape **if** we can make it for free, e.g. by inlining specs.)
+	# Independent of `lambda`, so it is reused when only `lambda` changes.
+	sums = cached(create_job(pseudobulk_sums, SCP.get_matrix(data), linear_ind_job, n_combinations;
+	                         __version=v"1.0.0"))
+	create_job(pseudobulk_regularize, sums, linear_ind_job, n_new_var_combinations, n_obs_combinations;
+	           lambda, __version=v"1.0.0")
 end
 function pseudobulk_dm(::Var, data, args...;
                        new_var_cov_categories = nothing,
@@ -192,7 +201,10 @@ function setup_pseudobulk_covariates(covariates...)
 end
 
 
-function pseudobulk(::Preprocessing, data, obs_covariate1, obs_covariates...; new_var_covariates=nothing, delim=nothing, kwargs...)
+function pseudobulk(::Preprocessing, data, obs_covariate1, obs_covariates...; new_var_covariates=nothing, delim=nothing, lambda=0, kwargs...)
+	isfinite(lambda) && lambda >= 0 || throw(ArgumentError("lambda must be finite and non-negative, got $lambda."))
+	lambda = Float64(lambda) # canonical: 30 and 30.0 give the same job
+
 	obs = SCP.get_obs(data)
 
 	# obs_cov_annots, obs_cov_descs = setup_pseudobulk_covariates(obs_covariate1, obs_covariates...) # Something like this for TwoGroup support
@@ -225,7 +237,7 @@ function pseudobulk(::Preprocessing, data, obs_covariate1, obs_covariates...; ne
 	end
 
 	delim = @something delim '_'
-	create_job(Preprocess(build_pseudobulk), data, obs_cov_categories, obs_cov_ind, obs_cov_basenames; delim, kwargs..., pb_kwargs...)
+	create_job(Preprocess(build_pseudobulk), data, obs_cov_categories, obs_cov_ind, obs_cov_basenames; delim, lambda, kwargs..., pb_kwargs...)
 end
 
 

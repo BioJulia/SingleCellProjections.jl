@@ -94,7 +94,6 @@ intersect_job(a, b, args...) = create_job(intersect, a, b, args...; __version=v"
 length_job(x) = create_job(length, x; __version=v"1.0.0")
 unique_job(x) = create_job(unique, x; __version=v"1.0.0")
 join_job(x, args...) = create_job(join, x, args...; __version=v"1.0.0")
-reshape_job(A, args...) = create_job(reshape, A, args...; __version=v"1.0.0")
 repeat_job(A, args...; kwargs...) = create_job(repeat, A, args...; kwargs..., __version=v"1.0.0")
 prod_job(args...; kwargs...) = create_job(prod, args...; kwargs..., __version=v"1.0.0")
 allequal_job(x) = create_job(allequal, x; __version=v"1.0.0")

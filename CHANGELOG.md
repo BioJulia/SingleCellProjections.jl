@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+* `pseudobulk` keyword `lambda` for regularized means, shrunk towards the overall mean.
+
+### Changed
+
+* `pseudobulk` gives the overall mean (per `new_var_covariates` combination) for empty groups, instead of 0. The result is always a dense matrix. Cached pseudobulk results are recomputed once.
+
 ## [0.5.5] - 2026-11-30
 
 ### Added
