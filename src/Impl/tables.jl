@@ -305,7 +305,7 @@ end
 
 
 
-combine_column_values_fallback(table::DataFrame; kwargs...) = combine_vectors_impl(eachcol(table); kwargs...)
+combine_column_values_fallback(table::DataFrame; kwargs...) = combine_vectors_impl(eachcol(table)...; kwargs...)
 function combine_column_values(::Preprocessing{E}, table; kwargs...) where E
 	if is_create_table(table)
 		values = (v for (_,v) in table.args)
@@ -313,7 +313,7 @@ function combine_column_values(::Preprocessing{E}, table; kwargs...) where E
 	elseif E
 		create_job(Preprocess{false}(combine_column_values), table; kwargs...)
 	else
-		create_job(combine_column_values_fallback, table; kwargs..., __version=v"1.0.0")
+		create_job(combine_column_values_fallback, table; kwargs..., __version=v"1.0.1")
 	end
 end
 

@@ -94,6 +94,7 @@ function run_tables_tests()
 			@test isequal(fetch!(SCP.column_data(table, "y")), df.y)
 			@test_throws ReproducibleJobs.ProcessingException fetch!(SCP.column_data(table, "not_a_column_name"))
 
+			@test fetch!(Impl.combine_column_values_job(table; delim='_')) == string.(df.id, '_', df.x, '_', df.y)
 
 			annot = SCP.annotation(table, "y")
 

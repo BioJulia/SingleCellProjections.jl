@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+* `pseudobulk` with `new_var_covariates` no longer errors when the variable annotations are a `DataFrame`, e.g. for a `DataMatrix` passed in directly.
+
 ## [0.5.4] - 2026-11-05
 
 ### Changed
