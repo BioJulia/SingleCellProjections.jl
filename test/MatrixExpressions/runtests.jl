@@ -86,6 +86,13 @@ function run_matrix_expressions_tests()
 				@testset "$(shortname(a,b,c))" for a in (A,Matrix(A')'), b in (B,Matrix(B')'), c in (C,Matrix(C')')
 					@test compute(mp(;a,b,c)) == ABC
 				end
+
+				@test compute(matrixproduct(:A=>A, :BC=>mp(;B,C))) == ABC # named product
+			end
+
+			@testset "Sums" begin
+				@test MatrixExpressions.colsum!(zeros(3), A) == vec(sum(A; dims=1))
+				@test MatrixExpressions.rowsum!(zeros(4), A) == vec(sum(A; dims=2))
 			end
 
 			@testset "MulSumMul" begin

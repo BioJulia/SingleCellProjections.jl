@@ -85,7 +85,7 @@ matrixexpression(X) = MatrixRef(X)
 
 _pushfactors!(factors, X) = push!(factors, matrixexpression(X))
 _pushfactors!(factors, X::MatrixProduct) = append!(factors, X.factors)
-_pushfactors!(factors, (_,X)::Pair{Symbol,<:MatrixProduct}) = append!(terms, X.factors) # ignore name - we cannot name an entire expression, the parts already have names
+_pushfactors!(factors, (_,X)::Pair{Symbol,<:MatrixProduct}) = append!(factors, X.factors) # ignore name - we cannot name an entire expression, the parts already have names
 
 function matrixproduct(args...)
 	factors = Union{MatrixRef,MatrixSum}[]
