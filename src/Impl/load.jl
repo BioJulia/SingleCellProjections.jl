@@ -122,8 +122,10 @@ function load_sample_matrix_impl(filename::ChecksummedFilePath, var_ind; Tv=Int,
 	X = SCPCore.load_sample_matrix(Tv, Ti, string(filename), var_ind)
 	SCPCore.blockify(X; row_block_size, col_block_size)
 end
-load_sample_matrix_job(filename, var_ind; row_block_size=1024, col_block_size=1024, kwargs...) =
+function load_sample_matrix_job(T, filename, var_ind; row_block_size=1024, col_block_size=1024)
+	kwargs = T === Int ? (;) : (; Tv=T) # the default is left out, to keep the job's identity
 	create_job(load_sample_matrix_impl, filename, var_ind; row_block_size, col_block_size, kwargs..., __version=v"1.0.0")
+end
 
 
 function metadata_to_hblock_ranges(metadata::AbstractVector{Tuple{Int,Int,Int}})
@@ -134,7 +136,7 @@ metadata_to_hblock_ranges_job(metadata) =
 	create_job(metadata_to_hblock_ranges, metadata; __version=v"1.0.0")
 
 
-function load_counts(f::Union{Mat,Var}, matrix_specs;
+function load_counts(f::Union{Mat,Var}, T, matrix_specs;
                      feature_specs = matrix_specs, # since features can be loaded from .h5 files
                      sample_names, prefilter, extra_id_cols, kwargs...)
 	sample_var_specs = load_var_job.(feature_specs)
@@ -144,7 +146,7 @@ function load_counts(f::Union{Mat,Var}, matrix_specs;
 		return var_job
 	else # if f isa Mat
 		var_ind_specs = prefetched.(sample_var_indices_job.(sample_var_specs, var_job; extra_id_cols))
-		sample_specs = load_sample_matrix_job.(matrix_specs, var_ind_specs)
+		sample_specs = load_sample_matrix_job.(T, matrix_specs, var_ind_specs)
 
 		if length(sample_specs)	== 1
 			return only(sample_specs)
@@ -155,7 +157,7 @@ function load_counts(f::Union{Mat,Var}, matrix_specs;
 		end
 	end
 end
-function load_counts(::Obs, matrix_specs;
+function load_counts(::Obs, T, matrix_specs;
                      barcode_specs = matrix_specs, # since barcodes can be loaded from .h5 files
                      sample_names, kwargs...)
 	combine_obs_job(barcode_specs, sample_names)

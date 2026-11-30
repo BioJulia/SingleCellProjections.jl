@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+* `load_counts` can be given an element type, e.g. `load_counts(Float64, ...)` for non-integer counts.
+
 ### Fixed
 
 * `pseudobulk` with `new_var_covariates` no longer errors when the variable annotations are a `DataFrame`, e.g. for a `DataMatrix` passed in directly.

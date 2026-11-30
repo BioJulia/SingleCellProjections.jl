@@ -109,6 +109,60 @@ function run_load_tests()
 			@test M[:, mixed.obs.sample_name .== "b"] == expected_mat
 		end
 
+		@testset "Element type" begin
+			@test SCP.load_counts(Int, h5_path; sample_names="a") === counts_job
+
+			# The default `T` is left out of the matrix job, so that caches do not depend on it
+			matrix_kwargs(job) = first.(forward!(SCP.get_matrix(job)).kwargs)
+			@test :Tv ∉ matrix_kwargs(counts_job)
+			@test :Tv in matrix_kwargs(SCP.load_counts(Float64, h5_path; sample_names="a"))
+
+			counts = fetch!(counts_job)
+			@testset "$T $(basename(path))" for T in (Float64, Float32), path in (h5_path, mtx_path)
+				dm = fetch!(SCP.load_counts(T, path; sample_names="a"))
+				@test unblockify(dm.matrix) == expected_mat
+				@test unblockify(dm.matrix) isa SparseMatrixCSC{T,Int32}
+				@test dm.obs == counts.obs
+				@test dm.var.id == counts.var.id
+			end
+
+			let dm = fetch!(SCP.load_counts(Float64, [h5_path, mtx_path]; sample_names=["a","b"]))
+				@test unblockify(dm.matrix) == [expected_mat expected_mat]
+				@test unblockify(dm.matrix) isa SparseMatrixCSC{Float64,Int32}
+			end
+
+			@testset "Non-integer counts" begin
+				# Plain-text triplet, with file names that cannot be guessed
+				dir = mktempdir()
+				matrix_path = joinpath(dir, "counts.mtx")
+				feature_filenames = joinpath(dir, "counts.mtx_rows")
+				barcode_filenames = joinpath(dir, "counts.mtx_cols")
+				write(matrix_path, """
+					%%MatrixMarket matrix coordinate real general
+					3 2 4
+					1 1 2
+					3 1 0.25
+					2 2 5049.8843
+					3 2 1
+					""")
+				write(feature_filenames, "g1\tg1\ng2\tg2\ng3\tg3\n")
+				write(barcode_filenames, "c1\nc2\n")
+				kwargs = (; sample_names="a", feature_filenames, barcode_filenames)
+
+				dm = fetch!(SCP.load_counts(Float64, matrix_path; kwargs...))
+				@test unblockify(dm.matrix) == [2 0; 0 5049.8843; 0.25 1]
+				@test dm.var.id == ["g1", "g2", "g3"]
+				@test dm.obs.cell_id == ["a_c1", "a_c2"]
+
+				@test_throws "0.25" fetch!(SCP.load_counts(matrix_path; kwargs...))
+			end
+
+			@testset "Invalid $T" for T in (Any, Real, String)
+				@test_throws ArgumentError SCP.load_counts(T, h5_path; sample_names="a")
+			end
+			@test_throws MethodError SCP.load_counts(h5_path; sample_names="a", T=Float64)
+		end
+
 		@testset "Mismatched number of sample names" begin
 			msg = "The number of filenames (2) and sample names (1) are not equal."
 			@test_throws msg fetch!(SCP.load_counts([h5_path, mtx_path]; sample_names=["a"]))
