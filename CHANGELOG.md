@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.5] - 2026-11-30
+
 ### Added
 
 * `load_counts` can be given an element type, e.g. `load_counts(Float64, ...)` for non-integer counts.
