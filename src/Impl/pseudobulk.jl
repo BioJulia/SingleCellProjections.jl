@@ -19,7 +19,7 @@ function pseudobulk_regularize(sums::AbstractMatrix, ind::AbstractVector{<:Integ
 	S = reshape(sums, P, n_new_var_combinations, n_obs_combinations)
 	n = reshape(StatsBase.counts(ind, size(sums,2)), 1, n_new_var_combinations, n_obs_combinations)
 	m = sum(S; dims=3) ./ max.(sum(n; dims=3), 1) # 0 for new var combinations without observations
-	Y = @. ifelse(n == 0, m, (S + lambda*m) / (n + lambda))
+	Y = ifelse.(n .== 0, m, (S .+ lambda.*m) ./ (n .+ lambda))
 	reshape(Y, :, n_obs_combinations)
 end
 

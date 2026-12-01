@@ -3,7 +3,7 @@ using SingleCellProjections
 import SingleCellProjections as SCP
 using SingleCellProjections: SCPCore
 using .SCPCore: unblockify
-using ReproducibleJobs: fetch!, forward!, ProcessingException
+using ReproducibleJobs: fetch!, forward!
 using DataFrames
 using Statistics
 using StableRNGs
@@ -107,7 +107,7 @@ function run_pseudobulk_tests()
 		end
 
 		@testset "pseudobulk lambda=$lambda" for lambda in (-1, NaN, Inf)
-			@test_throws ProcessingException fetch!(SCP.pseudobulk(counts, "group"; lambda))
+			@test_throws "lambda must be finite and non-negative" fetch!(SCP.pseudobulk(counts, "group"; lambda))
 		end
 
 		@testset "pseudobulk jobs" begin
