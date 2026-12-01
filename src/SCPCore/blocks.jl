@@ -404,7 +404,13 @@ end
 
 
 # _block_view(A::SparseMatrixCSC, ::Colon, ::Colon) = A
-_block_view(A::SparseMatrixCSC, ::Colon, J::UnitRange) = @view A[:, J]
+# Products of sparse column views and sparse matrices fail before Julia 1.13
+@static if VERSION < v"1.13"
+	_block_view(A::SparseMatrixCSC, ::Colon, J::UnitRange) = A[:, J]
+else
+	_block_view(A::SparseMatrixCSC, ::Colon, J::UnitRange) = @view A[:, J]
+end
+_block_view(A::SparseMatrixCSC, I::UnitRange, ::Colon) = A[I, :] # a copy, since rows of a CSC matrix can't be viewed efficiently
 
 # _block_view(A::Matrix, ::Colon, ::Colon) = A
 _block_view(A::Matrix, I, J) = @view A[I, J]

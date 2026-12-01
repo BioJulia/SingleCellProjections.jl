@@ -3,18 +3,33 @@ using SingleCellProjections
 import SingleCellProjections as SCP
 using SingleCellProjections: SCPCore
 using .SCPCore: unblockify
-using ReproducibleJobs: fetch!
+using ReproducibleJobs: fetch!, forward!
 using DataFrames
+using Statistics
+using StableRNGs
 
 
-# The mean of the cells matching each row of `pb_obs` in the covariates `covs`.
-function pseudobulk_ground_truth(X, obs, pb_obs, covs)
+# The cells with the same values as `row` in the covariates `covs`.
+matching_cells(obs, row, covs) = mapreduce(c->obs[!,c] .== row[c], .&, covs)
+
+# For each row of `pb_obs`: `(s + lambda*m)/(n + lambda)`, where `s` is the sum over the `n` cells among
+# `cells` matching the row in `covs`, and `m` is the mean over `cells` (0 if there are none).
+function pseudobulk_ground_truth(X, obs, pb_obs, covs; lambda, cells=trues(size(X,2)))
+	m = any(cells) ? vec(mean(X[:,cells]; dims=2)) : zeros(size(X,1))
 	reduce(hcat, map(eachrow(pb_obs)) do row
-		mask = trues(size(X,2))
-		for c in covs
-			mask .&= obs[!,c] .== row[c]
-		end
-		any(mask) ? vec(sum(X[:,mask]; dims=2)) ./ count(mask) : zeros(size(X,1))
+		mask = cells .& matching_cells(obs, row, covs)
+		n = count(mask)
+		n == 0 ? m : (vec(sum(X[:,mask]; dims=2)) .+ lambda.*m) ./ (n + lambda)
+	end)
+end
+
+# As above, with the variables split by `new_var_covs`: each row of `pb.var` is one variable, using the
+# cells with the same values in `new_var_covs`.
+function pseudobulk_ground_truth(X, var, obs, pb, covs, new_var_covs; lambda)
+	var_ind = indexin(pb.var[!,names(var,1)...], var[!,1])
+	reduce(vcat, map(eachrow(pb.var), var_ind) do row, i
+		cells = matching_cells(obs, row, new_var_covs)
+		pseudobulk_ground_truth(X[i:i,:], obs, pb.obs, covs; lambda, cells)
 	end)
 end
 
@@ -39,8 +54,51 @@ function run_pseudobulk_tests()
 
 		@testset "pseudobulk $covs" for covs in (("group",), ("cell",), ("cell","group"), ("group","cell"))
 			pb = fetch!(SCP.pseudobulk(counts, covs...))
-			pb_X = convert(Matrix{Float64}, unblockify(materialize(pb)))
-			@test pb_X ≈ pseudobulk_ground_truth(X, obs, pb.obs, covs)
+			@test parent(pb.matrix) isa Matrix{Float64}
+			@test pb.matrix ≈ pseudobulk_ground_truth(X, obs, pb.obs, covs; lambda=0)
+		end
+
+		# Some combinations of the new variable covariates have no cells
+		@testset "pseudobulk two new_var_covariates" begin
+			new_var_covs = ("group", "cell")
+			pb = fetch!(SCP.pseudobulk(counts, "group"; new_var_covariates=new_var_covs, lambda=2.5))
+			@test pb.matrix ≈ pseudobulk_ground_truth(X, c.var, obs, pb, ("group",), new_var_covs; lambda=2.5)
+		end
+
+		# One column block per sample: sparse counts and a MatrixExpression
+		two_samples = SCP.load_counts([h5_path, h5_subset_path]; sample_names=["a","b"])
+		two_obs = fetch!(SCP.get_obs(two_samples))
+		two_samples = SCP.add_obs_column(two_samples, "group", rand(StableRNG(905), ("A","B","C"), nrow(two_obs)))
+		@testset "pseudobulk two samples $name" for (name,data) in (("counts",two_samples),
+		                                                             ("normalized",SCP.normalize_matrix(two_samples)))
+			d = fetch!(data)
+			X2 = convert(Matrix{Float64}, unblockify(materialize(d)))
+			pb = fetch!(SCP.pseudobulk(data, "sample_name"; new_var_covariates="group", lambda=2.5))
+			@test pb.matrix ≈ pseudobulk_ground_truth(X2, d.var, d.obs, pb, ("sample_name",), ("group",); lambda=2.5)
+		end
+
+		@testset "pseudobulk example" begin
+			ex_obs = DataFrame("cell"=>string.('c',1:6),
+			                   "donor"=>["d1","d1","d1","d2","d2","d2"],
+			                   "celltype"=>["T","B","T","T","B","B"])
+			ex = SCPCore.DataMatrix([1.5 -0.5 2 0.25 -1 3], DataFrame("id"=>["G1"]), ex_obs)
+
+			@test fetch!(SCP.pseudobulk(ex, "donor"; lambda=2)).matrix ≈ [0.95 0.8]
+
+			# Without c4, d2 has no T cells and gets the mean of the T cells.
+			ex_no_c4 = SCPCore.DataMatrix(ex.matrix[:,Not(4)], ex.var, ex.obs[Not(4),:])
+			pb = fetch!(SCP.pseudobulk(ex_no_c4, "donor"; new_var_covariates="celltype"))
+			@test pb.var.celltype == ["T", "B"]
+			@test pb.matrix ≈ [1.75 1.75; -0.5 1]
+		end
+
+		@testset "pseudobulk lambda=$lambda" for lambda in (-1, NaN)
+			@test_throws "lambda must be finite and non-negative" fetch!(SCP.pseudobulk(counts, "group"; lambda))
+		end
+
+		@testset "pseudobulk sums don't depend on lambda" begin
+			mat(lambda) = forward!(SCP.get_matrix(SCP.pseudobulk(counts, "group"; lambda)))
+			@test mat(0).args[1] === mat(30).args[1]
 		end
 
 		@testset "population_matrix obs:$obs_cov var:$var_cov" for (obs_cov,var_cov) in (("group","cell"), ("cell","group"))

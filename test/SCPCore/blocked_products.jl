@@ -1,4 +1,4 @@
-using .SCPCore: Blocks, blockify, row_sum_squared, ftest_table, ttest_table, implicitsvd
+using .SCPCore: Blocks, blockify, unblockify, row_sum_squared, ftest_table, ttest_table, implicitsvd
 using DataFrames
 using LinearAlgebra
 using SparseArrays
@@ -43,6 +43,12 @@ function run_blocked_products_tests()
 				@test Fb.S ≈ F.S
 				@test Fb.U ≈ F.U
 				@test Fb.Vt ≈ F.Vt
+			end
+
+			@testset "sparse factor" begin
+				S = sprand(StableRNG(5), N, 4, 0.3)
+				@test unblockify(Xb*S) ≈ X*S
+				@test unblockify(S'*Xb') ≈ S'*X'
 			end
 		end
 	end
