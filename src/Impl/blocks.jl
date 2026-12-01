@@ -12,7 +12,7 @@ function hblock_pre(::Preprocessing, a; ranges)
 
 	n_non_empty = count(non_empty)
 	if n_non_empty > 1
-		return hblock_impl_job(a[n_non_empty], ranges[n_non_empty])
+		return hblock_impl_job(a[non_empty], ranges[non_empty])
 	else#if n_non_empty <= 1
 		ind = @something findfirst(non_empty) 1 # If all ranges are empty, just take the first (empty) block
 		return a[ind] # remove hblock since there is only one block

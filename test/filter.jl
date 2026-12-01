@@ -222,6 +222,15 @@ function run_filter_tests()
 			@test isequal(forward!(SCP.get_obs(job)), forward!(SCP.get_obs(counts_job)))
 		end
 
+		@testset "filter away a sample" begin
+			samples_job = SCP.load_counts([h5_path, h5_subset_path, mtx_path]; sample_names=["a","b","c"])
+			data = fetch!(samples_job)
+			mask = data.obs.sample_name .!= "b"
+			f = fetch!(SCP.filter_obs("sample_name"=>!=("b"), samples_job))
+			@test unblockify(f.matrix) == unblockify(data.matrix)[:, mask]
+			@test isequal(f.obs, data.obs[mask, :])
+		end
+
 		@testset "getindex perm/invperm" begin
 			rng = StableRNG(8080)
 			perm = randperm(N)
