@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 * `pseudobulk` gives the overall mean (per `new_var_covariates` combination) for empty groups, instead of 0. The result is always a dense matrix. Cached pseudobulk results are recomputed once.
+* `pseudobulk` processes data loaded from several files one sample at a time, and caches the sums per sample, so they are reused e.g. across datasets that share a sample. Results may differ at rounding level.
 
 ### Fixed
 
