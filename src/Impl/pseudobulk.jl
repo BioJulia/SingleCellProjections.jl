@@ -1,12 +1,44 @@
-# Sums over the observations in each combination, as a dense matrix.
-# A single product with `matrix`, which can be a MatrixExpression.
-function pseudobulk_sums(matrix, ind::AbstractVector{<:Integer}, n_combinations::Integer)
+# The groups of the observations in `range`, in order of first appearance.
+pseudobulk_block_groups(ind::AbstractVector{<:Integer}, range) = unique(view(ind, range))
+
+# The position of each observation's group in `pseudobulk_block_groups`. Depends only on how the
+# observations in `range` are partitioned, so it is the same in other datasets with the same sample.
+function pseudobulk_block_codes(ind::AbstractVector{<:Integer}, range)
+	block_ind = view(ind, range)
+	something.(indexin(block_ind, unique(block_ind)))
+end
+
+# Sums over the observations with each code, as a dense matrix with one column per code.
+function pseudobulk_block_sums(matrix, codes::AbstractVector{<:Integer})
 	matrix isa ROArray && (matrix = parent(matrix))
 	N = size(matrix,2)
-	@assert length(ind) == N
-	@assert all(in(1:n_combinations), ind)
-	convert(Matrix{Float64}, matrix*sparse(1:N, ind, 1.0, N, n_combinations))
+	@assert length(codes) == N
+	convert(Matrix{Float64}, matrix*sparse(1:N, codes, 1.0, N, maximum(codes; init=0)))
 end
+
+# Adds the columns of each block's sums to the columns of its groups.
+function pseudobulk_assemble(sums::AbstractVector, groups::AbstractVector, n_combinations::Integer)
+	S = zeros(size(first(sums),1), n_combinations)
+	for (Sb, g) in zip(sums, groups)
+		@views S[:, g] .+= Sb
+	end
+	S
+end
+
+# Sums over the observations in each combination. Each block of an hblock (one per sample) is
+# summed and cached on its own, so only one block at a time needs to be in memory. Other matrices
+# are summed whole.
+function pseudobulk_sums(::Preprocessing, X, ind, n_combinations)
+	blocks, ranges = is_hblock(X) ? (X.args[1], _get_kwarg(X, :ranges)) : ([X], [Colon()])
+	sums = map(blocks, ranges) do x, r
+		codes = prefetched(create_job(pseudobulk_block_codes, ind, r; __version=v"1.0.0"))
+		cached(create_job(pseudobulk_block_sums, x, codes; __version=v"1.0.0"))
+	end
+	groups = [create_job(pseudobulk_block_groups, ind, r; __version=v"1.0.0") for r in ranges]
+	cached(create_job(pseudobulk_assemble, sums, groups, n_combinations; __version=v"1.0.0"))
+end
+pseudobulk_sums_job(X, ind, n_combinations) =
+	create_job(Preprocess{false}(pseudobulk_sums), X, ind, n_combinations)
 
 # `(s + lambda*m)/(n + lambda)` for the sum `s` over the `n` observations in each combination, where
 # `m` is the mean over the observations of the same new var combination. Empty combinations get `m`.
@@ -114,8 +146,7 @@ function pseudobulk_dm(::Mat, data, obs_cov_categories, obs_cov_ind, ::Any;
 	                         prefetched(prod_job(length_job.(new_var_cov_categories)))
 
 	# Independent of `lambda`, so it is reused when only `lambda` changes.
-	sums = cached(create_job(pseudobulk_sums, SCP.get_matrix(data), linear_ind_job, n_combinations;
-	                         __version=v"1.0.0"))
+	sums = pseudobulk_sums_job(SCP.get_matrix(data), linear_ind_job, n_combinations)
 	create_job(pseudobulk_regularize, sums, linear_ind_job, n_new_var_combinations, n_obs_combinations;
 	           lambda, __version=v"1.0.0")
 end
