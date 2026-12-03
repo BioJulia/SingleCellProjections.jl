@@ -2,9 +2,8 @@ using Test
 using SingleCellProjections
 import SingleCellProjections as SCP
 using SingleCellProjections: SCPCore
-import SingleCellProjections.Impl as Impl
 using .SCPCore: unblockify
-using ReproducibleJobs: fetch!, forward!, SpecRef
+using ReproducibleJobs: fetch!, forward!
 using DataFrames
 using Statistics
 using StableRNGs
@@ -32,20 +31,6 @@ function pseudobulk_ground_truth(X, var, obs, pb, covs, new_var_covs; lambda)
 		cells = matching_cells(obs, row, new_var_covs)
 		pseudobulk_ground_truth(X[i:i,:], obs, pb.obs, covs; lambda, cells)
 	end)
-end
-
-# The specs in the graph of `x` for which `pred` is true.
-function find_specs(pred, x, found=Set{SpecRef}())
-	if x isa SpecRef
-		pred(x) && push!(found, x)
-		foreach(a->find_specs(pred, a, found), x.args)
-		foreach(a->find_specs(pred, a, found), values(x.kwargs))
-	elseif x isa Pair
-		find_specs(pred, last(x), found)
-	elseif x isa Union{AbstractVector,Tuple}
-		foreach(a->find_specs(pred, a, found), x)
-	end
-	found
 end
 
 # The fraction of the cells in each obs category (`obs_cov`) that belong to each var category (`var_cov`).
@@ -94,15 +79,16 @@ function run_pseudobulk_tests()
 
 		# A sample's sums don't depend on the other samples, or on which side the covariates are on
 		@testset "pseudobulk per-sample sums" begin
-			sample_sums(data, args...; kwargs...) =
-				find_specs(s->s.f === Impl.pseudobulk_block_sums,
-				           forward!(SCP.get_matrix(SCP.pseudobulk(data, args...; kwargs...))))
+			# pseudobulk_regularize(cached(pseudobulk_assemble(sample_sums, groups, K)), ...)
+			sample_sums(pb) = forward!(SCP.get_matrix(pb)).args[1].args[1].args[1]
 			other_samples = SCP.load_counts([h5_path, mtx_path]; sample_names=["a","c"])
-			two = sample_sums(two_samples, "sample_name")
-			other = sample_sums(other_samples, "sample_name")
-			@test length(two) == 2 && length(intersect(two, other)) == 1
-			@test sample_sums(two_samples, "sample_name"; new_var_covariates="group") ==
-			      sample_sums(two_samples, "group"; new_var_covariates="sample_name")
+			two = sample_sums(SCP.pseudobulk(two_samples, "sample_name"))
+			other = sample_sums(SCP.pseudobulk(other_samples, "sample_name"))
+			@test two[1] === other[1] # sample "a"
+			@test two[2] !== other[2]
+			by_sample = SCP.pseudobulk(two_samples, "sample_name"; new_var_covariates="group")
+			by_group = SCP.pseudobulk(two_samples, "group"; new_var_covariates="sample_name")
+			@test sample_sums(by_sample) == sample_sums(by_group)
 		end
 
 		@testset "pseudobulk example" begin
