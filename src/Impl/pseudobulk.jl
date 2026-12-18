@@ -20,7 +20,9 @@ end
 function pseudobulk_assemble(sums::AbstractVector, groups::AbstractVector, n_combinations::Integer)
 	S = zeros(size(first(sums),1), n_combinations)
 	for (Sb, g) in zip(sums, groups)
-		@views S[:, g] .+= Sb
+		for (j, k) in enumerate(g)
+			@views S[:, k] .+= Sb[:, j]
+		end
 	end
 	S
 end
